@@ -14,7 +14,7 @@ import os
 import sys
 import zlib
 
-GROUPS = ((1, 2, 3, 5, 6), (4, 7, 8, 11, 12), (9, 10, 13, 14, 15))
+GROUPS = ((1, 5, 6, 9, 10), (2, 3, 4, 7, 8), (11, 12, 13, 14, 15))
 TABLE_SIZE = 1 << 20
 
 
@@ -54,11 +54,28 @@ for _p in range(16):
     NB.append(tuple(_n))
 NB = tuple(NB)
 
+# Mirror across the main diagonal: the solved board maps to itself, so the
+# fewest moves of a board equal those of its mirror, and the tables read on the
+# mirror give a second admissible bound. TR[p]: mirrored cell; tile t becomes
+# the tile whose home is TR[home of t].
+TR = tuple((p % 4) * 4 + p // 4 for p in range(16))
+MGRP = [0] * 16
+MMUL = [0] * 16
+for _t in range(1, 16):
+    _m = TR[_t - 1] + 1
+    MGRP[_t] = GRP[_m]
+    MMUL[_t] = MUL[_m]
 
-def _dfs(B, blank, prev, g, i0, i1, i2, bound,
-         NB=NB, GRP=GRP, MUL=MUL, T0=T0, T1=T1, T2=T2):
-    """Depth-first search under `bound`; returns the solution length or 0."""
+
+def _dfs(B, blank, prev, g, i0, i1, i2, k0, k1, k2, bound,
+         NB=NB, GRP=GRP, MUL=MUL, MGRP=MGRP, MMUL=MMUL, TR=TR,
+         T0=T0, T1=T1, T2=T2):
+    """Depth-first search under `bound`; returns the solution length or 0.
+
+    i0..i2 index the tables for the board, k0..k2 for its mirror.
+    """
     g1 = g + 1
+    rb = bound - g1
     for nb in NB[blank]:
         if nb == prev:
             continue
@@ -80,11 +97,27 @@ def _dfs(B, blank, prev, g, i0, i1, i2, bound,
         h = T0[j0] + T1[j1] + T2[j2]
         if h == 0:
             return g1
-        if g1 + h > bound:
+        if h > rb:
+            continue
+        d = (TR[blank] - TR[nb]) * MMUL[t]
+        gi = MGRP[t]
+        if gi == 0:
+            m0 = k0 + d
+            m1 = k1
+            m2 = k2
+        elif gi == 1:
+            m0 = k0
+            m1 = k1 + d
+            m2 = k2
+        else:
+            m0 = k0
+            m1 = k1
+            m2 = k2 + d
+        if T0[m0] + T1[m1] + T2[m2] > rb:
             continue
         B[blank] = t
         B[nb] = 0
-        r = _dfs(B, nb, blank, g1, j0, j1, j2, bound)
+        r = _dfs(B, nb, blank, g1, j0, j1, j2, m0, m1, m2, bound)
         B[nb] = t
         B[blank] = 0
         if r:
@@ -95,27 +128,26 @@ def _dfs(B, blank, prev, g, i0, i1, i2, bound,
 def solve(board):
     """board: 16 tiles, row by row, 0 the blank. Returns the fewest moves."""
     B = list(board)
-    i0 = i1 = i2 = 0
+    idx = [0, 0, 0]
+    midx = [0, 0, 0]
     blank = 0
     for p, t in enumerate(B):
         if t == 0:
             blank = p
             continue
-        gi = GRP[t]
-        if gi == 0:
-            i0 += p * MUL[t]
-        elif gi == 1:
-            i1 += p * MUL[t]
-        else:
-            i2 += p * MUL[t]
+        idx[GRP[t]] += p * MUL[t]
+        midx[MGRP[t]] += TR[p] * MMUL[t]
+    i0, i1, i2 = idx
+    k0, k1, k2 = midx
     h = T0[i0] + T1[i1] + T2[i2]
     if h == 0:
         return 0
+    h = max(h, T0[k0] + T1[k1] + T2[k2])
     # Every table value has the parity of its tiles' Manhattan distance, so the
     # bound and every solution length share one parity: step the bound by 2.
     bound = h
     while True:
-        r = _dfs(B, blank, -1, 0, i0, i1, i2, bound)
+        r = _dfs(B, blank, -1, 0, i0, i1, i2, k0, k1, k2, bound)
         if r:
             return r
         bound += 2

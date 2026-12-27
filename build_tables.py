@@ -19,7 +19,7 @@ import base64
 import os
 import zlib
 
-GROUPS = ((1, 2, 3, 5, 6), (4, 7, 8, 11, 12), (9, 10, 13, 14, 15))
+GROUPS = ((1, 5, 6, 9, 10), (2, 3, 4, 7, 8), (11, 12, 13, 14, 15))
 
 NEIGHBOURS = []
 for _p in range(16):
