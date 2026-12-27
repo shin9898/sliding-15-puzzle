@@ -66,9 +66,19 @@ for _t in range(1, 16):
     MGRP[_t] = GRP[_m]
     MMUL[_t] = MUL[_m]
 
+# MOVES[blank << 4 | prev]: (cell, delta on the board, delta on the mirror) for
+# each tile that may slide into the blank, leaving out the move straight back.
+# The root uses prev == blank, which excludes nothing.
+MOVES = [()] * 256
+for _b in range(16):
+    for _q in range(16):
+        MOVES[_b << 4 | _q] = tuple(
+            (_n, _b - _n, TR[_b] - TR[_n]) for _n in NB[_b] if _n != _q)
+MOVES = tuple(MOVES)
+
 
 def _dfs(B, blank, prev, g, i0, i1, i2, k0, k1, k2, bound,
-         NB=NB, GRP=GRP, MUL=MUL, MGRP=MGRP, MMUL=MMUL, TR=TR,
+         MOVES=MOVES, GRP=GRP, MUL=MUL, MGRP=MGRP, MMUL=MMUL,
          T0=T0, T1=T1, T2=T2):
     """Depth-first search under `bound`; returns the solution length or 0.
 
@@ -76,11 +86,9 @@ def _dfs(B, blank, prev, g, i0, i1, i2, k0, k1, k2, bound,
     """
     g1 = g + 1
     rb = bound - g1
-    for nb in NB[blank]:
-        if nb == prev:
-            continue
+    for nb, dp, dm in MOVES[blank << 4 | prev]:
         t = B[nb]
-        d = (blank - nb) * MUL[t]
+        d = dp * MUL[t]
         gi = GRP[t]
         if gi == 0:
             j0 = i0 + d
@@ -99,7 +107,7 @@ def _dfs(B, blank, prev, g, i0, i1, i2, k0, k1, k2, bound,
             return g1
         if h > rb:
             continue
-        d = (TR[blank] - TR[nb]) * MMUL[t]
+        d = dm * MMUL[t]
         gi = MGRP[t]
         if gi == 0:
             m0 = k0 + d
@@ -147,7 +155,7 @@ def solve(board):
     # bound and every solution length share one parity: step the bound by 2.
     bound = h
     while True:
-        r = _dfs(B, blank, -1, 0, i0, i1, i2, k0, k1, k2, bound)
+        r = _dfs(B, blank, blank, 0, i0, i1, i2, k0, k1, k2, bound)
         if r:
             return r
         bound += 2
